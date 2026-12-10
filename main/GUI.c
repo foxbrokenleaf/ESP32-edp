@@ -24,10 +24,13 @@
 #include <stdbool.h>
 #include "esp_err.h"
 #include "esp_rtc_time.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "bsp_rtc.h"
 #include "DataStruct.h"
 #include "Checklist.h"
 #include "Timetable.h"
+#include "energy_pay.h"
 
 uint8_t layout_no = 1;
 
@@ -74,9 +77,39 @@ static void GUI_DebugDump(void)
 void ClockGUI(void);
 void CalendarGUI(void);
 void ListGUI(void);
+void EnergyGUI(void);
 
+/* 刷新互斥锁：按键任务、网页任务、电费后台任务都会调 GuiUpdate()，
+ * 墨水屏刷新慢（约 2 秒），必须串行，否则显存会被交叉写花 */
+static SemaphoreHandle_t s_gui_lock = NULL;
+
+void Gui_Init(void)
+{
+    if (s_gui_lock == NULL) {
+        s_gui_lock = xSemaphoreCreateRecursiveMutex();
+    }
+}
+
+void Gui_Lock(void)
+{
+    if (s_gui_lock == NULL) {
+        Gui_Init();                 /* 没显式初始化时兜底创建一次 */
+    }
+    if (s_gui_lock != NULL) {
+        (void)xSemaphoreTakeRecursive(s_gui_lock, portMAX_DELAY);
+    }
+}
+
+void Gui_Unlock(void)
+{
+    if (s_gui_lock != NULL) {
+        (void)xSemaphoreGiveRecursive(s_gui_lock);
+    }
+}
 
 void GuiUpdate(void){
+    Gui_Lock();
+
     if (layout_no >= GUI_LAYOUT_COUNT) {
         layout_no = 0;              /* 防越界：layout_no 被别处乱改时归位到第一页 */
     }
@@ -95,10 +128,15 @@ void GuiUpdate(void){
     case 3:
         ListGUI();
         break;
+    case 4:
+        EnergyGUI();
+        break;
     default:
         layout_no = 0;
         break;
     }
+
+    Gui_Unlock();
 }
 
 /* ========================= 公共布局常量 ========================= */
@@ -850,6 +888,374 @@ void ListGUI(void)
         snprintf(buf, sizeof(buf), "已完成 %d/%d 项", (int)done, (int)total);
     }
     Gui_DrawFooter(buf);
+
+    Gui_Flush();
+}
+
+/* ========================= 电费界面 ========================= */
+/*
+ * 版面（296 x 152 横屏）：
+ *   ┌ 顶部标题栏「电费」+ 房间号 ────────────────────────────┐
+ *   │ 表内剩余          电表--在线 / 阀门 / 抄表 / 更新时间   │
+ *   │ 99.31 元                                               │
+ *   │ ┌ 余额曲线（最近 24h，y 轴自动缩放，x 轴按时间）──────┐ │
+ *   │ └────────────────────────────────────────────────────┘ │
+ *   └ 底部：今日用电 / 失败原因 + 页码点 ─────────────────────┘
+ */
+
+/* 图表区域 */
+#define GUI_ENERGY_PLOT_X0      38
+#define GUI_ENERGY_PLOT_X1      288
+#define GUI_ENERGY_PLOT_Y0      86
+#define GUI_ENERGY_PLOT_Y1      120
+
+/* 0.01 元 -> "99.31" */
+static void Gui_FormatMoney(char *buf, size_t size, int32_t centi)
+{
+    int32_t abs_v = (centi < 0) ? -centi : centi;
+
+    snprintf(buf, size, "%s%ld.%02ld", (centi < 0) ? "-" : "",
+             (long)(abs_v / 100), (long)(abs_v % 100));
+}
+
+/* 坐标轴刻度：整数元或一位小数，负数要带上负号（欠费时会出现） */
+static void Gui_FormatAxisMoney(char *buf, size_t size, int32_t centi, int integer_only)
+{
+    int32_t abs_v = (centi < 0) ? -centi : centi;
+
+    if (integer_only) {
+        snprintf(buf, size, "%s%ld", (centi < 0) ? "-" : "",
+                 (long)(abs_v / 100));
+    } else {
+        snprintf(buf, size, "%s%ld.%ld", (centi < 0) ? "-" : "",
+                 (long)(abs_v / 100), (long)((abs_v % 100) / 10));
+    }
+}
+
+/* 用 12x12 字体画 UTF-8 文本（服务端字段是 UTF-8，字库只认 GB2312），
+ * 返回实际宽度 */
+static int16_t Gui_ShowEnergyText12(int16_t x, int16_t y,
+                                    const char *utf8, int16_t max_width)
+{
+    char gbk[128];
+    size_t len;
+
+    if (utf8 == NULL || utf8[0] == '\0') {
+        return 0;
+    }
+    len = Checklist_Utf8ToGb2312(utf8, gbk, sizeof(gbk));
+    if (len == 0) {
+        return 0;
+    }
+    Gui_TruncateGb2312(gbk, max_width, 6, 12);
+    if (gbk[0] == '\0') {
+        return 0;
+    }
+    GT30L32S4W_ShowString(x, y, gbk, GT30L32S4W_FONT_ASCII_6X12,
+                          GT30L32S4W_FONT_GB2312_12X12, 0);
+    return Gui_Gb2312TextWidth(gbk);
+}
+
+/* "2026-12-10 10:22:33" -> "12-10 10:22"，格式不符就原样截断 */
+static void Gui_ShortTime(const char *src, char *dst, size_t dst_size)
+{
+    if (src != NULL && strlen(src) >= 16 && src[4] == '-' && src[7] == '-') {
+        snprintf(dst, dst_size, "%.5s %.5s", src + 5, src + 11);
+    } else if (src != NULL) {
+        snprintf(dst, dst_size, "%s", src);
+    } else {
+        dst[0] = '\0';
+    }
+}
+
+/* 余额曲线：折线 + 三条虚线网格 + 上下限标注 */
+static void Gui_DrawEnergyChart(const ep_point_t *pts, uint16_t n)
+{
+    const int16_t x0 = GUI_ENERGY_PLOT_X0;
+    const int16_t x1 = GUI_ENERGY_PLOT_X1;
+    const int16_t y0 = GUI_ENERGY_PLOT_Y0;
+    const int16_t y1 = GUI_ENERGY_PLOT_Y1;
+    int32_t vmin, vmax, span;
+    int use_time;
+    uint32_t t0 = 0, t1 = 0;
+    uint16_t i;
+    char buf[24];
+    int16_t px = 0, py = 0;
+
+    /* 坐标轴 */
+    EPD_DrawLine(x0, y0, x0, y1);
+    EPD_DrawLine(x0, y1, x1, y1);
+
+    if (n == 0) {
+        const char *msg = "暂无数据";
+        int16_t w = Gui_MeasureText(msg, GT30L32S4W_FONT_ASCII_6X12,
+                                    GT30L32S4W_FONT_GB2312_12X12);
+
+        GT30L32S4W_ShowString((int16_t)((x0 + x1 - w) / 2),
+                              (int16_t)((y0 + y1) / 2 - 6), msg,
+                              GT30L32S4W_FONT_ASCII_6X12,
+                              GT30L32S4W_FONT_GB2312_12X12, 0);
+        return;
+    }
+
+    vmin = vmax = pts[0].centi;
+    for (i = 1; i < n; i++) {
+        if (pts[i].centi < vmin) vmin = pts[i].centi;
+        if (pts[i].centi > vmax) vmax = pts[i].centi;
+    }
+    /* 至少留 1 元跨度，上下再留一点余量，曲线才不会贴边 */
+    if (vmax - vmin < 100) {
+        int32_t mid = (vmax + vmin) / 2;
+
+        vmin = mid - 50;
+        vmax = mid + 50;
+    }
+    span = vmax - vmin;
+    vmin -= span / 10;
+    vmax += span / 10;
+    span = vmax - vmin;
+
+    /* 水平网格 */
+    for (i = 1; i <= 3; i++) {
+        int16_t gy = (int16_t)(y1 - (int16_t)(((int32_t)(y1 - y0) * i) / 4));
+
+        EPD_DrawDashedLine((int16_t)(x0 + 1), gy, x1, gy);
+    }
+
+    /* 上下限标注（差值大时只显示整数元，保证宽度放得下） */
+    Gui_FormatAxisMoney(buf, sizeof(buf), vmax, (span >= 1000));
+    GT30L32S4W_ShowString((int16_t)(x0 - 4 - (int16_t)strlen(buf) * 6),
+                          (int16_t)(y0 - 6), buf,
+                          GT30L32S4W_FONT_ASCII_6X12,
+                          GT30L32S4W_FONT_GB2312_12X12, 0);
+
+    Gui_FormatAxisMoney(buf, sizeof(buf), vmin, (span >= 1000));
+    GT30L32S4W_ShowString((int16_t)(x0 - 4 - (int16_t)strlen(buf) * 6),
+                          (int16_t)(y1 - 6), buf,
+                          GT30L32S4W_FONT_ASCII_6X12,
+                          GT30L32S4W_FONT_GB2312_12X12, 0);
+
+    /* x 轴按真实时间缩放；时间戳无效或全相同就按序号等距 */
+    use_time = (pts[0].ts > 1600000000U && pts[n - 1].ts > pts[0].ts);
+    if (use_time) {
+        t0 = pts[0].ts;
+        t1 = pts[n - 1].ts;
+    }
+
+    for (i = 0; i < n; i++) {
+        int16_t x;
+        int16_t y;
+
+        if (n == 1) {
+            x = (int16_t)((x0 + x1) / 2);
+        } else if (use_time) {
+            x = (int16_t)(x0 + (int32_t)(x1 - x0) *
+                               (int32_t)(pts[i].ts - t0) / (int32_t)(t1 - t0));
+        } else {
+            x = (int16_t)(x0 + (int32_t)(x1 - x0) * i / (n - 1));
+        }
+        y = (int16_t)(y1 - (int32_t)(y1 - y0) * (pts[i].centi - vmin) / span);
+        if (y < y0) y = y0;
+        if (y > y1) y = y1;
+
+        if (i == 0) {
+            EPD_DrawPoint(x, y);
+        } else {
+            EPD_DrawLine(px, py, x, y);
+        }
+        px = x;
+        py = y;
+    }
+
+    /* 最新一点画个实心圆，方便一眼看到“现在” */
+    EPD_DrawCircle(px, py, 2, EPD_FILLED);
+
+    if (n < 2) {
+        const char *msg = "数据不足，再等几次查询";
+        int16_t w = Gui_MeasureText(msg, GT30L32S4W_FONT_ASCII_6X12,
+                                    GT30L32S4W_FONT_GB2312_12X12);
+
+        GT30L32S4W_ShowString((int16_t)((x0 + x1 - w) / 2),
+                              (int16_t)(y0 + 4), msg,
+                              GT30L32S4W_FONT_ASCII_6X12,
+                              GT30L32S4W_FONT_GB2312_12X12, 0);
+    }
+}
+
+void EnergyGUI(void)
+{
+    ep_status_t st;
+    static ep_point_t pts[EP_HISTORY_MAX];
+    uint16_t n;
+    struct tm tm_now;
+    char buf[160];
+    char gbk[128];
+    char short_time[24];
+    size_t amount_len;
+    int16_t unit_x;
+    int16_t unit_y;
+
+    Energy_CopyStatus(&st);
+    n = Energy_CopyHistory(pts, EP_HISTORY_MAX);
+
+    if (rtc_get_time(&tm_now) != ESP_OK) {
+        memset(&tm_now, 0, sizeof(tm_now));
+    }
+
+    EPD_Clear();
+
+    /* ---------- 顶部标题栏：右侧房间号 ---------- */
+    if (st.room_name[0] != '\0') {
+        char name_gbk[64];
+
+        if (Checklist_Utf8ToGb2312(st.room_name, name_gbk,
+                                   sizeof(name_gbk)) > 0) {
+            snprintf(gbk, sizeof(gbk), "房间 %s", name_gbk);
+        } else {
+            snprintf(gbk, sizeof(gbk), "房间 %s", st.room_id);
+        }
+    } else if (st.room_id[0] != '\0') {
+        snprintf(gbk, sizeof(gbk), "房间 %s", st.room_id);
+    } else {
+        snprintf(gbk, sizeof(gbk), "房间 %s", EP_DEFAULT_ROOM_ID);
+    }
+    Gui_DrawHeader("电费", gbk);
+
+    /* ---------- 左侧：表内剩余大字号 ---------- */
+    GT30L32S4W_ShowString(6, 26, "表内剩余",
+                          GT30L32S4W_FONT_ASCII_6X12,
+                          GT30L32S4W_FONT_GB2312_12X12, 0);
+
+    if (st.valid) {
+        char amount[16];
+
+        /* 字库是定宽字模：超过 9 个字符就截断，避免数字压到右侧信息区 */
+        strlcpy(amount, st.remain, sizeof(amount));
+        if (strlen(amount) > 9) {
+            amount[9] = '\0';
+        }
+        amount_len = strlen(amount);
+        if (amount_len <= 5) {
+            GT30L32S4W_ShowString(6, 40, amount,
+                                  GT30L32S4W_FONT_ASCII_16X32,
+                                  GT30L32S4W_FONT_GB2312_16X16, 0);
+            unit_x = (int16_t)(6 + 16 * (int16_t)amount_len + 3);
+            unit_y = 48;
+        } else {
+            GT30L32S4W_ShowString(6, 46, amount,
+                                  GT30L32S4W_FONT_ASCII_12X24,
+                                  GT30L32S4W_FONT_GB2312_12X12, 0);
+            unit_x = (int16_t)(6 + 12 * (int16_t)amount_len + 3);
+            unit_y = 50;
+        }
+        if (st.unit[0] != '\0' &&
+            Checklist_Utf8ToGb2312(st.unit, gbk, sizeof(gbk)) > 0) {
+            GT30L32S4W_ShowString(unit_x, unit_y, gbk,
+                                  GT30L32S4W_FONT_ASCII_8X16,
+                                  GT30L32S4W_FONT_GB2312_16X16, 0);
+        }
+    } else {
+        GT30L32S4W_ShowString(6, 42, "暂无数据",
+                              GT30L32S4W_FONT_ASCII_8X16,
+                              GT30L32S4W_FONT_GB2312_16X16, 0);
+    }
+
+    /* ---------- 右侧：表具状态 / 阀门 / 抄表时间 / 更新时间 ---------- */
+    (void)Gui_ShowEnergyText12(120, 27,
+                               st.state[0] ? st.state : "表具状态未知", 170);
+
+    if (st.valve[0] != '\0' &&
+        Checklist_Utf8ToGb2312(st.valve, gbk, sizeof(gbk)) > 0) {
+        snprintf(buf, sizeof(buf), "阀门 %s", gbk);
+    } else {
+        snprintf(buf, sizeof(buf), "阀门 --");
+    }
+    GT30L32S4W_ShowString(120, 42, buf,
+                          GT30L32S4W_FONT_ASCII_6X12,
+                          GT30L32S4W_FONT_GB2312_12X12, 0);
+
+    Gui_ShortTime(st.read_time, short_time, sizeof(short_time));
+    snprintf(buf, sizeof(buf), "抄表 %s", short_time[0] ? short_time : "--");
+    GT30L32S4W_ShowString(120, 57, buf,
+                          GT30L32S4W_FONT_ASCII_6X12,
+                          GT30L32S4W_FONT_GB2312_12X12, 0);
+
+    if (st.refreshing) {
+        snprintf(buf, sizeof(buf), "更新 刷新中");
+    } else if (st.fetch_time > 0) {
+        time_t t = (time_t)st.fetch_time;
+        struct tm tm_upd;
+
+        localtime_r(&t, &tm_upd);
+        snprintf(buf, sizeof(buf), "更新 %02d:%02d",
+                 tm_upd.tm_hour, tm_upd.tm_min);
+    } else {
+        snprintf(buf, sizeof(buf), "更新 --");
+    }
+    GT30L32S4W_ShowString(120, 72, buf,
+                          GT30L32S4W_FONT_ASCII_6X12,
+                          GT30L32S4W_FONT_GB2312_12X12, 0);
+
+    /* ---------- 余额曲线 ---------- */
+    Gui_DrawEnergyChart(pts, n);
+
+    /* ---------- 底部：今日用电 / 失败原因 / 采样数 ---------- */
+    {
+        char foot[192];
+        char money[16];
+        int32_t today_delta = 0;
+        int have_today = 0;
+        time_t start_today = 0;
+        uint16_t i;
+
+        if (tm_now.tm_year > 0) {
+            struct tm t0 = tm_now;
+
+            t0.tm_hour = 0;
+            t0.tm_min = 0;
+            t0.tm_sec = 0;
+            start_today = mktime(&t0);
+        }
+        for (i = 0; i < n; i++) {
+            if (start_today > 0 && pts[i].ts != 0 &&
+                pts[i].ts >= (uint32_t)start_today) {
+                today_delta = pts[i].centi;
+                have_today = 1;
+                break;
+            }
+        }
+        if (have_today && n > 0) {
+            today_delta -= pts[n - 1].centi;
+        }
+
+        if (st.refreshing) {
+            snprintf(foot, sizeof(foot), "正在刷新...");
+        } else if (st.error != EP_ERR_NONE) {
+            if (st.error_msg[0] != '\0' &&
+                Checklist_Utf8ToGb2312(st.error_msg, gbk, sizeof(gbk)) > 0) {
+                Gui_TruncateGb2312(gbk, 168, 6, 12);
+                snprintf(foot, sizeof(foot), "更新失败 %s", gbk);
+            } else {
+                snprintf(foot, sizeof(foot), "更新失败 稍后重试");
+            }
+        } else if (have_today) {
+            Gui_FormatMoney(money, sizeof(money),
+                            (today_delta < 0) ? -today_delta : today_delta);
+            if (today_delta > 0) {
+                snprintf(foot, sizeof(foot), "今日用 %s 元  采样 %d 次",
+                         money, (int)n);
+            } else if (today_delta < 0) {
+                snprintf(foot, sizeof(foot), "今日充 %s 元  采样 %d 次",
+                         money, (int)n);
+            } else {
+                snprintf(foot, sizeof(foot), "今日用电持平  采样 %d 次",
+                         (int)n);
+            }
+        } else {
+            snprintf(foot, sizeof(foot), "近24h余额曲线  采样 %d 次", (int)n);
+        }
+        Gui_DrawFooter(foot);
+    }
 
     Gui_Flush();
 }

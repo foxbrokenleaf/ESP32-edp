@@ -1,19 +1,19 @@
 /*
- * @Description: WT588F è¯­éŸ³èŠ¯ç‰‡åº”ç”¨å±‚å®ç°
+ * @Description: WT588F ÓïÒôĞ¾Æ¬Ó¦ÓÃ²ãÊµÏÖ
  *
- * æŒ‡ä»¤æ¢ç®—è§„åˆ™ï¼ˆè§„æ ¼ä¹¦ 6.2.2 / 6.2.6ï¼‰ï¼š
- *   åŠŸèƒ½           å•å­—èŠ‚å‘ç         åŒå­—èŠ‚å‘ç 
- *   æ’­æ”¾åœ°å€       0x00~0xDF         0x0000~0x03E7
- *   éŸ³é‡           0xE0~0xEF         0xFFE0~0xFFEF
- *   å¾ªç¯å½“å‰       F2                FFF2
- *   è¿ç å‰ç¼€       F3                FFF3
- *   è¿ç å¾ªç¯å¼€     F4 01             FFF4 0001
- *   è¿ç å¾ªç¯å…³     F4 00             FFF4 0000
- *   åœæ­¢           FE                FFFE
- *   å›è¯»ä¿¡æ¯       F9 00/01/02       FFF9 0000/0001/0002
+ * Ö¸Áî»»Ëã¹æÔò£¨¹æ¸ñÊé 6.2.2 / 6.2.6£©£º
+ *   ¹¦ÄÜ           µ¥×Ö½Ú·¢Âë        Ë«×Ö½Ú·¢Âë
+ *   ²¥·ÅµØÖ·       0x00~0xDF         0x0000~0x03E7
+ *   ÒôÁ¿           0xE0~0xEF         0xFFE0~0xFFEF
+ *   Ñ­»·µ±Ç°       F2                FFF2
+ *   Á¬ÂëÇ°×º       F3                FFF3
+ *   Á¬ÂëÑ­»·¿ª     F4 01             FFF4 0001
+ *   Á¬ÂëÑ­»·¹Ø     F4 00             FFF4 0000
+ *   Í£Ö¹           FE                FFFE
+ *   »Ø¶ÁĞÅÏ¢       F9 00/01/02       FFF9 0000/0001/0002
  *
- * æœ¬å±‚ä¸é¢å¤–åŠ å»¶æ—¶ï¼šBSP å±‚æ¯å¸§ç»“æŸå·²ä¿è¯ 2ms çš„æŒ‡ä»¤é—´éš”ï¼Œ
- * è¿™é‡Œçš„æ¯æ¡æŒ‡ä»¤ç”±ä¸€å¸§æˆ–ä¸¤å¸§ç»„æˆï¼Œç›´æ¥è¿ç€å‘å³å¯ã€‚
+ * ±¾²ã²»¶îÍâ¼ÓÑÓÊ±£ºBSP ²ãÃ¿Ö¡½áÊøÒÑ±£Ö¤ 2ms µÄÖ¸Áî¼ä¸ô£¬
+ * ÕâÀïµÄÃ¿ÌõÖ¸ÁîÓÉÒ»Ö¡»òÁ½Ö¡×é³É£¬Ö±½ÓÁ¬×Å·¢¼´¿É¡£
  */
 
 #include <stdio.h>
@@ -32,7 +32,7 @@ static bool               s_ready     = false;
 static wt588f_addr_mode_t s_addr_mode = WT588F_DEFAULT_ADDR_MODE;
 static uint8_t            s_volume    = WT588F_VOLUME_MAX;
 
-/* ========================= å†…éƒ¨å·¥å…· ========================= */
+/* ========================= ÄÚ²¿¹¤¾ß ========================= */
 
 static uint16_t wt_addr_max(void)
 {
@@ -41,9 +41,9 @@ static uint16_t wt_addr_max(void)
 }
 
 /**
- * @brief  æŒ‰å½“å‰å‘ç æ–¹å¼å‘é€ä¸€æ¡â€œå•/åŒå­—èŠ‚å½¢å¼ä¸åŒâ€çš„æŒ‡ä»¤
- * @param  single å•å­—èŠ‚æ¨¡å¼çš„å‘½ä»¤ï¼ˆå¦‚ 0xF2ï¼‰
- * @param  dbl    åŒå­—èŠ‚æ¨¡å¼çš„å‘½ä»¤ï¼ˆå¦‚ 0xFFF2ï¼‰
+ * @brief  °´µ±Ç°·¢Âë·½Ê½·¢ËÍÒ»Ìõ¡°µ¥/Ë«×Ö½ÚĞÎÊ½²»Í¬¡±µÄÖ¸Áî
+ * @param  single µ¥×Ö½ÚÄ£Ê½µÄÃüÁî£¨Èç 0xF2£©
+ * @param  dbl    Ë«×Ö½ÚÄ£Ê½µÄÃüÁî£¨Èç 0xFFF2£©
  */
 static esp_err_t wt_send_cmd(uint8_t single, uint16_t dbl)
 {
@@ -54,7 +54,7 @@ static esp_err_t wt_send_cmd(uint8_t single, uint16_t dbl)
 }
 
 /**
- * @brief  å‘é€è¯­éŸ³åœ°å€ï¼ˆå¸¦èŒƒå›´æ£€æŸ¥ï¼‰
+ * @brief  ·¢ËÍÓïÒôµØÖ·£¨´ø·¶Î§¼ì²é£©
  */
 static esp_err_t wt_send_addr(uint16_t addr)
 {
@@ -71,7 +71,7 @@ static esp_err_t wt_send_addr(uint16_t addr)
     return bsp_wt588f_send_byte((uint8_t)addr);
 }
 
-/* ========================= åˆå§‹åŒ– / é…ç½® ========================= */
+/* ========================= ³õÊ¼»¯ / ÅäÖÃ ========================= */
 
 esp_err_t WT588F_Init(void)
 {
@@ -147,7 +147,7 @@ uint8_t WT588F_GetVolume(void)
     return s_volume;
 }
 
-/* ========================= æ’­æ”¾æ§åˆ¶ ========================= */
+/* ========================= ²¥·Å¿ØÖÆ ========================= */
 
 esp_err_t WT588F_Play(uint16_t addr)
 {
@@ -169,7 +169,7 @@ esp_err_t WT588F_PlayChain(const uint16_t *addr, uint8_t count)
     }
 
     for (uint8_t i = 0; i < count; i++) {
-        /* æ¯æ®µéƒ½å¸¦ F3 å‰ç¼€ï¼šæ’­æ”¾ä¸­æ”¶åˆ°ä¸ä¼šæ‰“æ–­å‰é¢çš„è¿ç  */
+        /* Ã¿¶Î¶¼´ø F3 Ç°×º£º²¥·ÅÖĞÊÕµ½²»»á´ò¶ÏÇ°ÃæµÄÁ¬Âë */
         esp_err_t err = wt_send_cmd(BSP_WT588F_CMD_CHAIN, 0xFFF3);
         if (err != ESP_OK) {
             return err;
@@ -193,7 +193,7 @@ esp_err_t WT588F_PlayChainLoop(const uint16_t *addr, uint8_t count)
         return ESP_ERR_INVALID_ARG;
     }
 
-    /* F4 01ï¼ˆFFF4 0001ï¼‰= è¿ç å¾ªç¯æ’­æ”¾ï¼Œåé¢ç›´æ¥è·Ÿåœ°å€ï¼Œä¸å†åŠ  F3 */
+    /* F4 01£¨FFF4 0001£©= Á¬ÂëÑ­»·²¥·Å£¬ºóÃæÖ±½Ó¸úµØÖ·£¬²»ÔÙ¼Ó F3 */
     esp_err_t err = wt_send_cmd(BSP_WT588F_CMD_CHAIN_LOOP, 0xFFF4);
     if (err == ESP_OK) {
         err = wt_send_cmd(BSP_WT588F_CHAIN_LOOP_ON, 0x0001);
@@ -236,7 +236,7 @@ esp_err_t WT588F_Loop(void)
     if (!s_ready) {
         return ESP_ERR_INVALID_STATE;
     }
-    /* è§„æ ¼ä¹¦ï¼šå…ˆå‘æ’­æ”¾æŒ‡ä»¤å†å‘ F2ï¼›å†æ¬¡å‘ F2 åœæ‰å½“å‰å¾ªç¯ */
+    /* ¹æ¸ñÊé£ºÏÈ·¢²¥·ÅÖ¸ÁîÔÙ·¢ F2£»ÔÙ´Î·¢ F2 Í£µôµ±Ç°Ñ­»· */
     return wt_send_cmd(BSP_WT588F_CMD_LOOP, 0xFFF2);
 }
 
@@ -250,7 +250,7 @@ esp_err_t WT588F_SetVolume(uint8_t volume)
         return ESP_ERR_INVALID_ARG;
     }
 
-    /* å•å­—èŠ‚ E0~EFï¼›åŒå­—èŠ‚ FFE0~FFEFï¼ˆ0xFF00 | 0xE0 | volume å³ 0xFFE0+volumeï¼‰ */
+    /* µ¥×Ö½Ú E0~EF£»Ë«×Ö½Ú FFE0~FFEF£¨0xFF00 | 0xE0 | volume ¼´ 0xFFE0+volume£© */
     esp_err_t err = wt_send_cmd((uint8_t)(BSP_WT588F_CMD_VOLUME_BASE | volume),
                                 (uint16_t)(0xFF00U | BSP_WT588F_CMD_VOLUME_BASE | volume));
     if (err == ESP_OK) {
@@ -260,7 +260,7 @@ esp_err_t WT588F_SetVolume(uint8_t volume)
     return err;
 }
 
-/* ========================= çŠ¶æ€æŸ¥è¯¢ / ç­‰å¾… ========================= */
+/* ========================= ×´Ì¬²éÑ¯ / µÈ´ı ========================= */
 
 bool WT588F_IsBusy(void)
 {
@@ -287,12 +287,12 @@ esp_err_t WT588F_PlayAndWait(uint16_t addr, uint32_t timeout_ms)
     }
 
 #if (BSP_WT588F_BUSY_PIN < 0)
-    /* æ²¡æ¥ BUSY è„šï¼Œåªèƒ½å‘ç ï¼Œæ— æ³•åˆ¤æ–­æ’­æ”¾ç»“æŸ */
+    /* Ã»½Ó BUSY ½Å£¬Ö»ÄÜ·¢Âë£¬ÎŞ·¨ÅĞ¶Ï²¥·Å½áÊø */
     return ESP_ERR_NOT_SUPPORTED;
 #else
     /*
-     * å…ˆç­‰ BUSY è¿›å…¥â€œæ’­æ”¾ä¸­â€ï¼šPWM æ¨¡å¼ 500us~35msã€DAC æ¨¡å¼ 30~65ms æ‰å˜åŒ–ï¼Œ
-     * è¿™é‡Œç»™ WT588F_BUSY_START_TIMEOUT_MSï¼ˆ120msï¼‰ä½™é‡ã€‚
+     * ÏÈµÈ BUSY ½øÈë¡°²¥·ÅÖĞ¡±£ºPWM Ä£Ê½ 500us~35ms¡¢DAC Ä£Ê½ 30~65ms ²Å±ä»¯£¬
+     * ÕâÀï¸ø WT588F_BUSY_START_TIMEOUT_MS£¨120ms£©ÓàÁ¿¡£
      */
     TickType_t start_timeout = pdMS_TO_TICKS(WT588F_BUSY_START_TIMEOUT_MS);
     if (start_timeout == 0) {
@@ -310,7 +310,7 @@ esp_err_t WT588F_PlayAndWait(uint16_t addr, uint32_t timeout_ms)
     }
 
     if (!started) {
-        /* æçŸ­çš„æç¤ºéŸ³å¯èƒ½å·²ç»æ’­å®Œï¼Œä¹Ÿå¯èƒ½æ˜¯ BUSY æ²¡æ¥å¯¹ï¼Œäº¤ç»™è°ƒç”¨æ–¹åˆ¤æ–­ */
+        /* ¼«¶ÌµÄÌáÊ¾Òô¿ÉÄÜÒÑ¾­²¥Íê£¬Ò²¿ÉÄÜÊÇ BUSY Ã»½Ó¶Ô£¬½»¸øµ÷ÓÃ·½ÅĞ¶Ï */
         ESP_LOGW(TAG, "busy not detected within %d ms", WT588F_BUSY_START_TIMEOUT_MS);
         return ESP_ERR_TIMEOUT;
     }
@@ -319,7 +319,7 @@ esp_err_t WT588F_PlayAndWait(uint16_t addr, uint32_t timeout_ms)
 #endif
 }
 
-/* ========================= å·¥ç¨‹ä¿¡æ¯å›è¯» ========================= */
+/* ========================= ¹¤³ÌĞÅÏ¢»Ø¶Á ========================= */
 
 esp_err_t WT588F_ReadInfo(wt588f_info_t type, uint8_t *buf, size_t buf_size,
                           size_t *out_len, uint32_t gap_ms)
@@ -334,20 +334,20 @@ esp_err_t WT588F_ReadInfo(wt588f_info_t type, uint8_t *buf, size_t buf_size,
         type != WT588F_INFO_VERSION_NO) {
         return ESP_ERR_INVALID_ARG;
     }
-    /* è§„æ ¼ä¹¦ï¼šF9 æŒ‡ä»¤åªæœ‰åœ¨ç©ºé—²çŠ¶æ€ä¸‹å‘é€æœ‰æ•ˆ */
+    /* ¹æ¸ñÊé£ºF9 Ö¸ÁîÖ»ÓĞÔÚ¿ÕÏĞ×´Ì¬ÏÂ·¢ËÍÓĞĞ§ */
     if (WT588F_IsBusy()) {
         ESP_LOGW(TAG, "read info requires idle chip");
         return ESP_ERR_INVALID_STATE;
     }
 
-    /* å¿…é¡»å…ˆè®© UART æ¥ç®¡ BUSY è„šï¼Œå¦åˆ™èŠ¯ç‰‡å›ä¼ çš„å¼€å¤´å‡ ä¸ªå­—èŠ‚ä¼šä¸¢ */
+    /* ±ØĞëÏÈÈÃ UART ½Ó¹Ü BUSY ½Å£¬·ñÔòĞ¾Æ¬»Ø´«µÄ¿ªÍ·¼¸¸ö×Ö½Ú»á¶ª */
     esp_err_t err = bsp_wt588f_info_readback_begin();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "info readback begin failed: %s", esp_err_to_name(err));
         return err;
     }
 
-    /* F9 å‰ç¼€ + å­å‘½ä»¤ï¼šå•å­—èŠ‚ F9 00ï¼›åŒå­—èŠ‚ FFF9 0000 */
+    /* F9 Ç°×º + ×ÓÃüÁî£ºµ¥×Ö½Ú F9 00£»Ë«×Ö½Ú FFF9 0000 */
     err = wt_send_cmd(BSP_WT588F_CMD_INFO, 0xFFF9);
     if (err == ESP_OK) {
         err = wt_send_cmd((uint8_t)type, (uint16_t)type);
@@ -363,7 +363,7 @@ esp_err_t WT588F_ReadInfo(wt588f_info_t type, uint8_t *buf, size_t buf_size,
     return err;
 }
 
-/* ========================= è‡ªæ£€ï¼ˆF9 å·¥ç¨‹ä¿¡æ¯å›è¯»ï¼‰ ========================= */
+/* ========================= ×Ô¼ì£¨F9 ¹¤³ÌĞÅÏ¢»Ø¶Á£© ========================= */
 
 void WT588F_InfoToText(const uint8_t *buf, size_t len, char *out, size_t out_size)
 {
@@ -394,7 +394,7 @@ esp_err_t WT588F_SelfTest(wt588f_selftest_t *result)
 
     memset(result, 0, sizeof(*result));
 
-    /* F9 åªæœ‰åœ¨ç©ºé—²çŠ¶æ€æ‰æœ‰æ•ˆï¼šå…ˆæŠŠä¸Šä¸€æ®µè¯­éŸ³çš„å°¾å·´ç­‰å¹²å‡€ */
+    /* F9 Ö»ÓĞÔÚ¿ÕÏĞ×´Ì¬²ÅÓĞĞ§£ºÏÈ°ÑÉÏÒ»¶ÎÓïÒôµÄÎ²°ÍµÈ¸É¾» */
     esp_err_t wait = WT588F_WaitIdle(WT588F_SELFTEST_IDLE_TIMEOUT_MS);
     if (wait != ESP_OK && wait != ESP_ERR_NOT_SUPPORTED) {
         ESP_LOGW(TAG, "selftest: chip still busy (%s), F9 may be ignored",
@@ -418,8 +418,8 @@ esp_err_t WT588F_SelfTest(wt588f_selftest_t *result)
         esp_err_t err = WT588F_ReadInfo(req[i].type, req[i].buf, WT588F_INFO_TEXT_MAX,
                                         req[i].len, WT588F_SELFTEST_INFO_GAP_MS);
         if (err == ESP_OK) {
-            /* åŒæ—¶ç»™æ–‡æœ¬å’ŒåŸå§‹å­—èŠ‚ï¼šç¼–å·åœ¨å¤šæ•°å·¥ç¨‹é‡Œæ˜¯ ASCIIï¼ˆå¦‚ "9F2C"ï¼‰ï¼Œ
-             * å°‘æ•°å·¥ç¨‹ç›´æ¥å›äºŒè¿›åˆ¶ï¼Œé‚£å°±åªèƒ½çœ‹ hex */
+            /* Í¬Ê±¸øÎÄ±¾ºÍÔ­Ê¼×Ö½Ú£º±àºÅÔÚ¶àÊı¹¤³ÌÀïÊÇ ASCII£¨Èç "9F2C"£©£¬
+             * ÉÙÊı¹¤³ÌÖ±½Ó»Ø¶ş½øÖÆ£¬ÄÇ¾ÍÖ»ÄÜ¿´ hex */
             char   text[WT588F_INFO_TEXT_MAX];
             char   hex[3 * 8 + 1];
             size_t n   = (*req[i].len < 8) ? *req[i].len : 8;
@@ -437,9 +437,9 @@ esp_err_t WT588F_SelfTest(wt588f_selftest_t *result)
 
         ESP_LOGW(TAG, "selftest: %s read failed: %s", req[i].name, esp_err_to_name(err));
         if (i == 0 && first_err == ESP_OK) {
-            first_err = err;        /* ä¸»æ§ç¨‹åºç¼–å·è¯»ä¸åˆ° = èŠ¯ç‰‡ä¸å›è¯ */
+            first_err = err;        /* Ö÷¿Ø³ÌĞò±àºÅ¶Á²»µ½ = Ğ¾Æ¬²»»Ø»° */
             if (err == ESP_ERR_NOT_SUPPORTED) {
-                break;              /* BUSY æ²¡æ¥ï¼Œåé¢ä¸¤é¡¹ä¹Ÿä¸å¯èƒ½æˆåŠŸ */
+                break;              /* BUSY Ã»½Ó£¬ºóÃæÁ½ÏîÒ²²»¿ÉÄÜ³É¹¦ */
             }
         }
     }
@@ -450,7 +450,7 @@ esp_err_t WT588F_SelfTest(wt588f_selftest_t *result)
     return first_err;
 }
 
-/* ========================= åŸå§‹æŒ‡ä»¤ ========================= */
+/* ========================= Ô­Ê¼Ö¸Áî ========================= */
 
 esp_err_t WT588F_SendRaw(uint16_t code)
 {

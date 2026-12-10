@@ -16,6 +16,17 @@
  *   GET  /api/timetable   完整课程表 JSON（与导入格式一致）
  *   POST /api/timetable   导入/覆盖完整课程表 JSON（校验后保存 NVS）
  *   DELETE /api/timetable 清空完整课程表（保存 NVS）
+ *   GET  /api/debug       调试状态（EPD / 字库 / 语音 / ESP32 / GPIO）
+ *   POST /api/debug       执行调试命令（JSON 里的 cmd 字段区分功能）
+ *   GET  /api/energy      电费状态 + 余额历史（表内剩余 / 状态 / 采样点）
+ *   POST /api/energy      电费操作：{"action":"refresh"} 立刻查询，
+ *                         {"room":"00013178"} 改房间号（写 NVS 并清空旧曲线）
+ *     EPD:  epd_clear / epd_update / epd_test / epd_reverse / epd_page /
+ *           epd_text / epd_point / epd_line / epd_rect / epd_circle
+ *     字库: font_selftest / font_probe / font_toggle / font_read / font_raw
+ *     ESP:  gpio_get / gpio_output / gpio_input / esp_restart
+ *     语音: voice_play / voice_stop / voice_loop / voice_loop_stop / voice_volume /
+ *           voice_wait / voice_info / voice_mode / voice_raw / voice_bus_test
  *   GET  /favicon.ico     空响应，避免浏览器反复 404
  */
 #ifndef __HTTP_H__

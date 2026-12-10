@@ -1,41 +1,41 @@
 /*
- * @Description: WT588F 语音芯片应用层（播放 / 停止 / 循环 / 连码 / 音量 / 信息回读）
+ * @Description: WT588F ����оƬӦ�ò㣨���� / ֹͣ / ѭ�� / ���� / ���� / ��Ϣ�ض���
  *
- * 芯片：WT588F02-8S-C（16 位 DSP、内置 220KB Flash、最多 1000 段语音、
- *       支持一线串口与两线串口、播放结束 IO 稳定 200ms 后休眠 <5uA）
+ * оƬ��WT588F02-8S-C��16 λ DSP������ 220KB Flash����� 1000 ��������
+ *       ֧��һ�ߴ��������ߴ��ڡ����Ž��� IO �ȶ� 200ms ������ <5uA��
  *
- * 分层：
- *   WT588F.c/.h      <- 本文件：面向业务，只关心“播第几段 / 音量 / 是否在播”
- *   bsp_WT588F.c/.h  <- 位时序、BUSY 检测、UART 信息回读；改引脚/时序只动 BSP 层
+ * �ֲ㣺
+ *   WT588F.c/.h      <- ���ļ�������ҵ��ֻ���ġ����ڼ��� / ���� / �Ƿ��ڲ���
+ *   bsp_WT588F.c/.h  <- λʱ��BUSY ��⡢UART ��Ϣ�ض���������/ʱ��ֻ�� BSP ��
  *
- * 使用示例：
- *   ESP_ERROR_CHECK(WT588F_Init());      // 默认一线串口 + 单字节发码
- *   WT588F_SetVolume(12);                // 音量 0~15，上电默认最大 15
- *   WT588F_Play(3);                      // 播放第 3 段，立即返回
- *   WT588F_PlayAndWait(3, 5000);         // 播放并等播完（需要 BUSY 接线）
+ * ʹ��ʾ����
+ *   ESP_ERROR_CHECK(WT588F_Init());      // Ĭ��һ�ߴ��� + ���ֽڷ���
+ *   WT588F_SetVolume(12);                // ���� 0~15���ϵ�Ĭ����� 15
+ *   WT588F_Play(3);                      // ���ŵ� 3 �Σ���������
+ *   WT588F_PlayAndWait(3, 5000);         // ���Ų��Ȳ��꣨��Ҫ BUSY ���ߣ�
  *
  *   const uint16_t chain[] = { 1, 2, 3 };
- *   WT588F_PlayChain(chain, 3);          // 连码播放（最多 64 段）
+ *   WT588F_PlayChain(chain, 3);          // ���벥�ţ���� 64 �Σ�
  *
- * 发码方式（烧写语音工程时由上位机决定，软件只能配合）：
- *   - 地址总数 <  224 段：单字节发码，命令 0x00~0xFF
- *   - 地址总数 >= 224 段：双字节发码，命令 0xFFxx / 0x00xx（地址 0~999）
- *   本层用 WT588F_DEFAULT_ADDR_MODE 指定上电默认值，运行时可用
- *   WT588F_SetAddressMode() 修改，所有接口会自动换算成对应发码方式。
+ * ���뷽ʽ����д��������ʱ����λ������������ֻ����ϣ���
+ *   - ��ַ���� <  224 �Σ����ֽڷ��룬���� 0x00~0xFF
+ *   - ��ַ���� >= 224 �Σ�˫�ֽڷ��룬���� 0xFFxx / 0x00xx����ַ 0~999��
+ *   ������ WT588F_DEFAULT_ADDR_MODE ָ���ϵ�Ĭ��ֵ������ʱ����
+ *   WT588F_SetAddressMode() �޸ģ����нӿڻ��Զ�����ɶ�Ӧ���뷽ʽ��
  *
- * 注意：
- *   1. 两条指令间隔 >= 2ms，BSP 层每帧后已自动插入，业务层不用再 delay。
- *   2. 打断规则：不发 F3 前缀、只发地址会立即打断当前语音；F3 + 地址是连码，
- *      播放期间收到不会打断前面的连码。
- *   3. 循环播放要先发播放指令，再发 F2；再次发 F2 停掉循环。
- *   4. BUSY 播放中为低、空闲为高，发码后 500us~65ms 才变化，
- *      WT588F_PlayAndWait() 里已按 100ms 余量等“开始播放”。
- *   5. 工程信息回读只能在空闲时发 F9，回读期间 BUSY 脚被 UART 占用，
- *      结束后 BSP 层自动还原成 GPIO 输入。
- *   6. 本工程硬件把语音芯片的 CLK 与字库/EPD 的 SCLK/SCL 复用在 GPIO26 上，
- *      由 GPIO21 经 Q9 做门控（高 = 选中语音芯片）。门控由 BSP 层在每次发码
- *      前后自动开关，业务层不用管；但发码期间（一帧约 13ms）不能同时刷 EPD
- *      或读字库，请把这几类调用放在同一个任务里顺序执行。
+ * ע�⣺
+ *   1. ����ָ���� >= 2ms��BSP ��ÿ֡�����Զ����룬ҵ��㲻���� delay��
+ *   2. ��Ϲ��򣺲��� F3 ǰ׺��ֻ����ַ��������ϵ�ǰ������F3 + ��ַ�����룬
+ *      �����ڼ��յ�������ǰ������롣
+ *   3. ѭ������Ҫ�ȷ�����ָ��ٷ� F2���ٴη� F2 ͣ��ѭ����
+ *   4. BUSY ������Ϊ�͡�����Ϊ�ߣ������ 500us~65ms �ű仯��
+ *      WT588F_PlayAndWait() ���Ѱ� 100ms �����ȡ���ʼ���š���
+ *   5. ������Ϣ�ض�ֻ���ڿ���ʱ�� F9���ض��ڼ� BUSY �ű� UART ռ�ã�
+ *      ������ BSP ���Զ���ԭ�� GPIO ���롣
+ *   6. ������Ӳ��������оƬ�� CLK ���ֿ�/EPD �� SCLK/SCL ������ GPIO26 �ϣ�
+ *      �� GPIO21 �� Q9 ���ſأ��� = ѡ������оƬ�����ſ��� BSP ����ÿ�η���
+ *      ǰ���Զ����أ�ҵ��㲻�ùܣ��������ڼ䣨һ֡Լ 13ms������ͬʱˢ EPD
+ *      ����ֿ⣬����⼸����÷���ͬһ��������˳��ִ�С�
  */
 
 #ifndef __WT588F_H__
@@ -51,267 +51,267 @@
 extern "C" {
 #endif
 
-/* ========================= 通信方式 ========================= */
+/* ========================= ͨ�ŷ�ʽ ========================= */
 
 typedef enum {
-    WT588F_WIRE_ONE = 0,        /* 一线串口：只占用 DATA1（芯片 PIN2） */
-    WT588F_WIRE_TWO = 1,        /* 两线串口：CLK（PIN2）+ DATA2（PIN3） */
+    WT588F_WIRE_ONE = 0,        /* һ�ߴ��ڣ�ֻռ�� DATA1��оƬ PIN2�� */
+    WT588F_WIRE_TWO = 1,        /* ���ߴ��ڣ�CLK��PIN2��+ DATA2��PIN3�� */
 } wt588f_wire_t;
 
-/* ========================= 发码方式 ========================= */
+/* ========================= ���뷽ʽ ========================= */
 
 typedef enum {
-    WT588F_ADDR_SINGLE_BYTE = 0,    /* 单字节发码：地址 0~223，命令 0x00~0xFF */
-    WT588F_ADDR_DOUBLE_BYTE = 1,    /* 双字节发码：地址 0~999，命令 0xFFxx / 0x000x */
+    WT588F_ADDR_SINGLE_BYTE = 0,    /* ���ֽڷ��룺��ַ 0~223������ 0x00~0xFF */
+    WT588F_ADDR_DOUBLE_BYTE = 1,    /* ˫�ֽڷ��룺��ַ 0~999������ 0xFFxx / 0x000x */
 } wt588f_addr_mode_t;
 
-/* 上电默认值：工程里地址段数 < 224 时用单字节，>= 224 时改成 DOUBLE */
+/* �ϵ�Ĭ��ֵ���������ַ���� < 224 ʱ�õ��ֽڣ�>= 224 ʱ�ĳ� DOUBLE */
 #define WT588F_DEFAULT_ADDR_MODE        WT588F_ADDR_SINGLE_BYTE
 
-/* 上电默认通信方式（与芯片烧写时设定的一致） */
-#define WT588F_DEFAULT_WIRE_MODE        WT588F_WIRE_ONE
+/* �ϵ�Ĭ��ͨ�ŷ�ʽ����оƬ��дʱ�趨��һ�£� */
+#define WT588F_DEFAULT_WIRE_MODE        WT588F_WIRE_TWO
 
-/* ========================= 规格限制 ========================= */
+/* ========================= ������� ========================= */
 
-#define WT588F_ADDR_MAX_SINGLE_BYTE     223     /* 单字节发码：0x00~0xDF */
-#define WT588F_ADDR_MAX_DOUBLE_BYTE     999     /* 双字节发码：0x0000~0x03E7 */
-#define WT588F_VOLUME_MAX               15      /* E0(最小)~EF(最大)，共 16 级 */
-#define WT588F_CHAIN_MAX                64      /* 连码最多 64 段 */
+#define WT588F_ADDR_MAX_SINGLE_BYTE     223     /* ���ֽڷ��룺0x00~0xDF */
+#define WT588F_ADDR_MAX_DOUBLE_BYTE     999     /* ˫�ֽڷ��룺0x0000~0x03E7 */
+#define WT588F_VOLUME_MAX               15      /* E0(��С)~EF(���)���� 16 �� */
+#define WT588F_CHAIN_MAX                64      /* ������� 64 �� */
 
-/* 发码后 BUSY 变化最慢 65ms（DAC 模式），等“开始播放”给 120ms 余量 */
+/* ����� BUSY �仯���� 65ms��DAC ģʽ�����ȡ���ʼ���š��� 120ms ���� */
 #define WT588F_BUSY_START_TIMEOUT_MS    120
 
-/* ========================= 工程信息类型 ========================= */
+/* ========================= ������Ϣ���� ========================= */
 
 typedef enum {
-    WT588F_INFO_MAIN_PROGRAM = 0,   /* F9 00：语音芯片主控程序编号 */
-    WT588F_INFO_PROJECT_NO   = 1,   /* F9 01：Bin 文件工程编号 */
-    WT588F_INFO_VERSION_NO   = 2,   /* F9 02：Bin 文件版本号 */
+    WT588F_INFO_MAIN_PROGRAM = 0,   /* F9 00������оƬ���س����� */
+    WT588F_INFO_PROJECT_NO   = 1,   /* F9 01��Bin �ļ����̱�� */
+    WT588F_INFO_VERSION_NO   = 2,   /* F9 02��Bin �ļ��汾�� */
 } wt588f_info_t;
 
-/* ========================= 初始化 / 配置 ========================= */
+/* ========================= ��ʼ�� / ���� ========================= */
 
 /**
- * @brief  初始化语音芯片（BSP 层 + 默认通信方式 + 默认发码方式）
- * @return ESP_OK 成功；其余为 BSP 层错误码
+ * @brief  ��ʼ������оƬ��BSP �� + Ĭ��ͨ�ŷ�ʽ + Ĭ�Ϸ��뷽ʽ��
+ * @return ESP_OK �ɹ�������Ϊ BSP �������
  */
 esp_err_t WT588F_Init(void);
 
 /**
- * @brief  释放总线（引脚恢复输入），再次使用需重新 Init
+ * @brief  �ͷ����ߣ����Żָ����룩���ٴ�ʹ�������� Init
  */
 esp_err_t WT588F_DeInit(void);
 
 /**
- * @brief  是否已初始化
+ * @brief  �Ƿ��ѳ�ʼ��
  */
 bool WT588F_IsReady(void);
 
 /**
- * @brief  设置通信方式（一线 / 两线），必须与芯片烧写时的设定一致
+ * @brief  ����ͨ�ŷ�ʽ��һ�� / ���ߣ���������оƬ��дʱ���趨һ��
  */
 esp_err_t WT588F_SetWireMode(wt588f_wire_t mode);
 
 /**
- * @brief  设置发码方式（单字节 / 双字节），必须与语音工程的地址段数对应
+ * @brief  ���÷��뷽ʽ�����ֽ� / ˫�ֽڣ����������������̵ĵ�ַ������Ӧ
  */
 esp_err_t WT588F_SetAddressMode(wt588f_addr_mode_t mode);
 
 /**
- * @brief  当前发码方式
+ * @brief  ��ǰ���뷽ʽ
  */
 wt588f_addr_mode_t WT588F_GetAddressMode(void);
 
 /**
- * @brief  当前音量（最近一次 SetVolume 的值；芯片本身不支持回读音量）
+ * @brief  ��ǰ���������һ�� SetVolume ��ֵ��оƬ������֧�ֻض�������
  */
 uint8_t WT588F_GetVolume(void);
 
-/* ========================= 播放控制 ========================= */
+/* ========================= ���ſ��� ========================= */
 
 /**
- * @brief  播放指定地址的语音（不带 F3 前缀，会立即打断当前播放）
- * @param  addr 语音地址，单字节模式 0~223，双字节模式 0~999
- * @return ESP_OK 成功；ESP_ERR_INVALID_ARG 地址超出当前发码方式范围
+ * @brief  ����ָ����ַ������������ F3 ǰ׺����������ϵ�ǰ���ţ�
+ * @param  addr ������ַ�����ֽ�ģʽ 0~223��˫�ֽ�ģʽ 0~999
+ * @return ESP_OK �ɹ���ESP_ERR_INVALID_ARG ��ַ������ǰ���뷽ʽ��Χ
  */
 esp_err_t WT588F_Play(uint16_t addr);
 
 /**
- * @brief  连码播放：F3+addr[0]，F3+addr[1]，…… 最多 64 段
+ * @brief  ���벥�ţ�F3+addr[0]��F3+addr[1]������ ��� 64 ��
  *
- * 播放期间再次发送连码不会打断当前连码，会排在后面播。
+ * �����ڼ��ٴη������벻���ϵ�ǰ���룬�����ں��沥��
  *
- * @param  addr  地址数组（每段都会自动加 F3 前缀）
- * @param  count 段数，1~WT588F_CHAIN_MAX
- * @return ESP_OK 成功；ESP_ERR_INVALID_ARG 参数/地址非法
+ * @param  addr  ��ַ���飨ÿ�ζ����Զ��� F3 ǰ׺��
+ * @param  count ������1~WT588F_CHAIN_MAX
+ * @return ESP_OK �ɹ���ESP_ERR_INVALID_ARG ����/��ַ�Ƿ�
  */
 esp_err_t WT588F_PlayChain(const uint16_t *addr, uint8_t count);
 
 /**
- * @brief  连码循环播放：F4 01 + addr[0..count-1]，循环直到取消
- * @param  addr  地址数组（不带 F3 前缀，直接跟地址）
- * @param  count 段数，1~WT588F_CHAIN_MAX
- * @return ESP_OK 成功；ESP_ERR_INVALID_ARG 参数/地址非法
+ * @brief  ����ѭ�����ţ�F4 01 + addr[0..count-1]��ѭ��ֱ��ȡ��
+ * @param  addr  ��ַ���飨���� F3 ǰ׺��ֱ�Ӹ���ַ��
+ * @param  count ������1~WT588F_CHAIN_MAX
+ * @return ESP_OK �ɹ���ESP_ERR_INVALID_ARG ����/��ַ�Ƿ�
  */
 esp_err_t WT588F_PlayChainLoop(const uint16_t *addr, uint8_t count);
 
 /**
- * @brief  取消连码循环播放（F4 00）
+ * @brief  ȡ������ѭ�����ţ�F4 00��
  */
 esp_err_t WT588F_StopChainLoop(void);
 
 /**
- * @brief  停止播放当前语音（FE）
+ * @brief  ֹͣ���ŵ�ǰ������FE��
  *
- * 注意：停止后如果之前开了 F2 单曲循环，也一并失效。
+ * ע�⣺ֹͣ�����֮ǰ���� F2 ����ѭ����Ҳһ��ʧЧ��
  */
 esp_err_t WT588F_Stop(void);
 
 /**
- * @brief  循环播放当前语音（F2）
+ * @brief  ѭ�����ŵ�ǰ������F2��
  *
- * 规格书要求：先发播放指令（WT588F_Play），再发本命令；
- * 再次发送本命令可停掉当前循环。
+ * �����Ҫ���ȷ�����ָ�WT588F_Play�����ٷ������
+ * �ٴη��ͱ������ͣ����ǰѭ����
  */
 esp_err_t WT588F_Loop(void);
 
 /**
- * @brief  设置音量（E0~EF / FFE0~FFEF）
- * @param  volume 0（最小）~15（最大）
- * @return ESP_OK 成功；ESP_ERR_INVALID_ARG 超出 0~15
+ * @brief  ����������E0~EF / FFE0~FFEF��
+ * @param  volume 0����С��~15�����
+ * @return ESP_OK �ɹ���ESP_ERR_INVALID_ARG ���� 0~15
  *
- * 芯片不记忆音量：断电重启后恢复最大音量。
+ * оƬ�������������ϵ�������ָ����������
  */
 esp_err_t WT588F_SetVolume(uint8_t volume);
 
-/* ========================= 状态查询 / 等待 ========================= */
+/* ========================= ״̬��ѯ / �ȴ� ========================= */
 
 /**
- * @brief  是否正在播放（读 BUSY 脚）
+ * @brief  �Ƿ����ڲ��ţ��� BUSY �ţ�
  *
- * BUSY 未接线时恒返回 false。
+ * BUSY δ����ʱ�㷵�� false��
  */
 bool WT588F_IsBusy(void);
 
 /**
- * @brief  等待当前语音播完
- * @param  timeout_ms 超时时间；0 = 只查一次
- * @return ESP_OK 已播完；ESP_ERR_TIMEOUT 超时；ESP_ERR_NOT_SUPPORTED 未接 BUSY
+ * @brief  �ȴ���ǰ��������
+ * @param  timeout_ms ��ʱʱ�䣻0 = ֻ��һ��
+ * @return ESP_OK �Ѳ��ꣻESP_ERR_TIMEOUT ��ʱ��ESP_ERR_NOT_SUPPORTED δ�� BUSY
  */
 esp_err_t WT588F_WaitIdle(uint32_t timeout_ms);
 
 /**
- * @brief  播放指定语音并等待播完
+ * @brief  ����ָ���������ȴ�����
  *
- * 流程：Play(addr) -> 等 BUSY 变忙（最多 WT588F_BUSY_START_TIMEOUT_MS）
- *       -> 等 BUSY 变空闲（受 timeout_ms 限制）。
- *       适合“提示音播完再继续”的场景；不关心时长时用 WT588F_Play() 即可。
+ * ���̣�Play(addr) -> �� BUSY ��æ����� WT588F_BUSY_START_TIMEOUT_MS��
+ *       -> �� BUSY ����У��� timeout_ms ���ƣ���
+ *       �ʺϡ���ʾ�������ټ������ĳ�����������ʱ��ʱ�� WT588F_Play() ���ɡ�
  *
- * @param  addr       语音地址
- * @param  timeout_ms 整个播放过程的最长等待时间
- * @return ESP_OK 已播完
- *         ESP_ERR_TIMEOUT 超时
- *         ESP_ERR_NOT_SUPPORTED 未接 BUSY（此时只完成了发码）
- *         ESP_ERR_INVALID_ARG 地址非法
+ * @param  addr       ������ַ
+ * @param  timeout_ms �������Ź��̵���ȴ�ʱ��
+ * @return ESP_OK �Ѳ���
+ *         ESP_ERR_TIMEOUT ��ʱ
+ *         ESP_ERR_NOT_SUPPORTED δ�� BUSY����ʱֻ����˷��룩
+ *         ESP_ERR_INVALID_ARG ��ַ�Ƿ�
  */
 esp_err_t WT588F_PlayAndWait(uint16_t addr, uint32_t timeout_ms);
 
-/* ========================= 工程信息回读 ========================= */
+/* ========================= ������Ϣ�ض� ========================= */
 
 /**
- * @brief  回读工程信息（第 8 章：F9 + 子命令，BUSY 脚以 9600 8N1 返回）
+ * @brief  �ض�������Ϣ���� 8 �£�F9 + �����BUSY ���� 9600 8N1 ���أ�
  *
- * 只在空闲状态有效；回读期间 BUSY 脚会被切换成 UART RX，结束后自动还原。
- * 返回内容是变长文本（工程编号/版本号），这里按“字节间空闲 gap_ms 即结束”
- * 的方式收数据。
+ * ֻ�ڿ���״̬��Ч���ض��ڼ� BUSY �Żᱻ�л��� UART RX���������Զ���ԭ��
+ * ���������Ǳ䳤�ı������̱��/�汾�ţ������ﰴ���ֽڼ���� gap_ms ��������
+ * �ķ�ʽ�����ݡ�
  *
- * @param  type     信息类型
- * @param  buf      接收缓冲
- * @param  buf_size 缓冲大小
- * @param  out_len  实际收到字节数，可为 NULL
- * @param  gap_ms   字节间空闲超时，0 = BSP 默认（200ms）
- * @return ESP_OK 收到数据
- *         ESP_ERR_TIMEOUT 没收到数据
- *         ESP_ERR_INVALID_STATE 芯片正在播放 / BSP 未初始化 / UART 端口被占
- *         ESP_ERR_NOT_SUPPORTED 未接 BUSY
- *         ESP_ERR_INVALID_ARG 参数非法
+ * @param  type     ��Ϣ����
+ * @param  buf      ���ջ���
+ * @param  buf_size �����С
+ * @param  out_len  ʵ���յ��ֽ�������Ϊ NULL
+ * @param  gap_ms   �ֽڼ���г�ʱ��0 = BSP Ĭ�ϣ�200ms��
+ * @return ESP_OK �յ�����
+ *         ESP_ERR_TIMEOUT û�յ�����
+ *         ESP_ERR_INVALID_STATE оƬ���ڲ��� / BSP δ��ʼ�� / UART �˿ڱ�ռ
+ *         ESP_ERR_NOT_SUPPORTED δ�� BUSY
+ *         ESP_ERR_INVALID_ARG �����Ƿ�
  */
 esp_err_t WT588F_ReadInfo(wt588f_info_t type, uint8_t *buf, size_t buf_size,
                           size_t *out_len, uint32_t gap_ms);
 
-/* ========================= 自检（F9 工程信息回读） ========================= */
+/* ========================= �Լ죨F9 ������Ϣ�ض��� ========================= */
 
 /*
- * 规格书第 8 章：发 F9H + 子命令后，芯片把信息以 9600 8N1 从 BUSY(PIN 1) 回传，
- * 指令只有在空闲状态下发送才有效。
+ * ������ 8 �£��� F9H + �������оƬ����Ϣ�� 9600 8N1 �� BUSY(PIN 1) �ش���
+ * ָ��ֻ���ڿ���״̬�·��Ͳ���Ч��
  *
- *   单字节发码：F9H 00H              双字节发码：FFF9H 0000H   主控程序编号
- *               F9H 01H                         FFF9H 0001H   工程编号（Bin）
- *               F9H 02H                         FFF9H 0002H   版本号（Bin）
+ *   ���ֽڷ��룺F9H 00H              ˫�ֽڷ��룺FFF9H 0000H   ���س�����
+ *               F9H 01H                         FFF9H 0001H   ���̱�ţ�Bin��
+ *               F9H 02H                         FFF9H 0002H   �汾�ţ�Bin��
  *
- * 能收到主控程序编号，就同时证明了：芯片供电正常、发码通道（DATA/CLK + 门控）
- * 正常、BUSY 回传通道正常。这是“芯片到底在不在”最直接的判据。
+ * ���յ����س����ţ���ͬʱ֤���ˣ�оƬ��������������ͨ����DATA/CLK + �ſأ�
+ * ������BUSY �ش�ͨ�����������ǡ�оƬ�����ڲ��ڡ���ֱ�ӵ��оݡ�
  */
 
-/* 回传是变长文本，实际只有几个字节，这里留足余量 */
+/* �ش��Ǳ䳤�ı���ʵ��ֻ�м����ֽڣ������������� */
 #define WT588F_INFO_TEXT_MAX            32
 
-/* 自检时等芯片空闲（刚播完的尾巴）的最长时间 */
+/* �Լ�ʱ��оƬ���У��ղ����β�ͣ����ʱ�� */
 #define WT588F_SELFTEST_IDLE_TIMEOUT_MS 2000
 
-/* 自检回读的字节间空闲超时：9600 波特率下 1 字节/ms，100ms 足够判定结束 */
+/* �Լ�ض����ֽڼ���г�ʱ��9600 �������� 1 �ֽ�/ms��100ms �㹻�ж����� */
 #define WT588F_SELFTEST_INFO_GAP_MS     100
 
 typedef struct {
-    uint8_t main_program[WT588F_INFO_TEXT_MAX];   /* F9 00：主控程序编号（我司程序编号） */
+    uint8_t main_program[WT588F_INFO_TEXT_MAX];   /* F9 00�����س����ţ���˾�����ţ� */
     size_t  main_program_len;
-    uint8_t project_no[WT588F_INFO_TEXT_MAX];     /* F9 01：Bin 文件工程编号 */
+    uint8_t project_no[WT588F_INFO_TEXT_MAX];     /* F9 01��Bin �ļ����̱�� */
     size_t  project_no_len;
-    uint8_t version_no[WT588F_INFO_TEXT_MAX];     /* F9 02：Bin 文件版本号 */
+    uint8_t version_no[WT588F_INFO_TEXT_MAX];     /* F9 02��Bin �ļ��汾�� */
     size_t  version_no_len;
 } wt588f_selftest_t;
 
 /**
- * @brief  语音芯片自检：依次回读主控程序编号 / 工程编号 / 版本号
+ * @brief  ����оƬ�Լ죺���λض����س����� / ���̱�� / �汾��
  *
- * 流程：等空闲（最多 WT588F_SELFTEST_IDLE_TIMEOUT_MS）
- *       -> F9 00 回读主控程序编号（必须成功，否则返回错误）
- *       -> F9 01 / F9 02 回读工程编号与版本号（失败只打告警，不影响返回值）
+ * ���̣��ȿ��У���� WT588F_SELFTEST_IDLE_TIMEOUT_MS��
+ *       -> F9 00 �ض����س����ţ�����ɹ������򷵻ش���
+ *       -> F9 01 / F9 02 �ض����̱����汾�ţ�ʧ��ֻ��澯����Ӱ�췵��ֵ��
  *
- * 回读期间 BUSY 脚会被切成 UART RX，结束后自动还原成普通输入，
- * 所以调用前后不要有别的任务在读这个脚（按键扫描不受影响，BUSY 不是按键脚）。
+ * �ض��ڼ� BUSY �Żᱻ�г� UART RX���������Զ���ԭ����ͨ���룬
+ * ���Ե���ǰ��Ҫ�б�������ڶ�����ţ�����ɨ�費��Ӱ�죬BUSY ���ǰ����ţ���
  *
- * @param  result 回读结果（原始字节），不能为 NULL；可用 WT588F_InfoToText() 转成字符串
- * @return ESP_OK                 收到主控程序编号，芯片在线
- *         ESP_ERR_INVALID_STATE  BSP 未初始化，或芯片正在播放导致 F9 无效
- *         ESP_ERR_NOT_SUPPORTED  硬件没接 BUSY（无法回读，也判不了在线）
- *         ESP_ERR_TIMEOUT        发了 F9 但一个字节都没收到（发码通道/门控/波特率问题）
- *         其余为 UART / 发码错误码
+ * @param  result �ض������ԭʼ�ֽڣ�������Ϊ NULL������ WT588F_InfoToText() ת���ַ���
+ * @return ESP_OK                 �յ����س����ţ�оƬ����
+ *         ESP_ERR_INVALID_STATE  BSP δ��ʼ������оƬ���ڲ��ŵ��� F9 ��Ч
+ *         ESP_ERR_NOT_SUPPORTED  Ӳ��û�� BUSY���޷��ض���Ҳ�в������ߣ�
+ *         ESP_ERR_TIMEOUT        ���� F9 ��һ���ֽڶ�û�յ�������ͨ��/�ſ�/���������⣩
+ *         ����Ϊ UART / ���������
  */
 esp_err_t WT588F_SelfTest(wt588f_selftest_t *result);
 
 /**
- * @brief  把回读到的原始字节转成可打印字符串（不可打印字符替换成 '.'）
+ * @brief  �ѻض�����ԭʼ�ֽ�ת�ɿɴ�ӡ�ַ��������ɴ�ӡ�ַ��滻�� '.'��
  *
- * 芯片回传的是文本（如 "WT588F02-8S"、"V1.3"），个别工程可能带不可见字符，
- * 直接打印到串口/屏上会是乱码，这里统一处理。
+ * оƬ�ش������ı����� "WT588F02-8S"��"V1.3"�������𹤳̿��ܴ����ɼ��ַ���
+ * ֱ�Ӵ�ӡ������/���ϻ������룬����ͳһ������
  *
- * @param  buf      原始数据，可为 NULL（输出空串）
- * @param  len      原始长度
- * @param  out      输出缓冲
- * @param  out_size 输出缓冲大小（含结束符）
+ * @param  buf      ԭʼ���ݣ���Ϊ NULL������մ���
+ * @param  len      ԭʼ����
+ * @param  out      �������
+ * @param  out_size ��������С������������
  */
 void WT588F_InfoToText(const uint8_t *buf, size_t len, char *out, size_t out_size);
 
-/* ========================= 原始指令 ========================= */
+/* ========================= ԭʼָ�� ========================= */
 
 /**
- * @brief  直接发送一条原始指令（厂商后续新增命令 / 自定义用法）
+ * @brief  ֱ�ӷ���һ��ԭʼָ����̺����������� / �Զ����÷���
  *
- * 单字节模式只接受 8 位（>0xFF 返回 ESP_ERR_INVALID_ARG）；
- * 双字节模式按 16 位发送（高字节先发）。
+ * ���ֽ�ģʽֻ���� 8 λ��>0xFF ���� ESP_ERR_INVALID_ARG����
+ * ˫�ֽ�ģʽ�� 16 λ���ͣ����ֽ��ȷ�����
  *
- * @param  code 指令码（如 0xFFF2 / 0xF2）
+ * @param  code ָ���루�� 0xFFF2 / 0xF2��
  */
 esp_err_t WT588F_SendRaw(uint16_t code);
 

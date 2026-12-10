@@ -76,7 +76,7 @@ static httpd_handle_t start_webserver(void)
 
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.max_open_sockets = CONFIG_LWIP_MAX_SOCKETS - 6;
-    config.max_uri_handlers = 10;
+    config.max_uri_handlers = 20;
 
     if (httpd_start(&server, &config) != ESP_OK){
         ESP_LOGI(TAG, "Error starting server!");

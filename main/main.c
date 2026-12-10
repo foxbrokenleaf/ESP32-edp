@@ -22,6 +22,7 @@
 #include "DataStruct.h"
 #include "Checklist.h"
 #include "Timetable.h"
+#include "energy_pay.h"
 #include "GT30L32S4W.h"
 #include "bsp_GT30L32S4W.h"
 #include "WT588F.h"
@@ -79,6 +80,9 @@ void app_main(void)
     Timetable_Init();
 
     EPD_Init();
+
+    /* 墨水屏刷新约 2 秒，按键/网页/电费后台都会刷屏，先建好互斥锁 */
+    Gui_Init();
 
     bsp_key_start(36, SW3_Key, BSP_KEY_EVENT_PRESS);
     bsp_key_start(39, SW2_Key, BSP_KEY_EVENT_PRESS);
@@ -145,6 +149,14 @@ void app_main(void)
 
     // 网络初始化完成后启动 SNTP，首次同步成功后时间会写入 NVS
     bsp_sntp_init();
+
+    /*
+     * 电费后台任务：每 15 分钟查一次「表内剩余」，历史余额写 NVS（掉电保留）。
+     * 第一次查询在任务刚创建时就开始；WiFi 还没拿到 IP 时它自己会等。
+     */
+    if (Energy_Init() != ESP_OK) {
+        ESP_LOGW(TAG, "energy pay init failed");
+    }
 
     // TimetableGUI();
 
